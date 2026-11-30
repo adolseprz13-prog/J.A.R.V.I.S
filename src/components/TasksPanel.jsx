@@ -13,6 +13,7 @@ import {
   LayoutGrid,
   Columns3,
   Table2,
+  FolderPlus,
 } from 'lucide-react';
 import AttachmentsList from './AttachmentsList';
 
@@ -274,6 +275,18 @@ export default function TasksPanel({ tasks, projects, onRefresh }) {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+          {!t.projectId && (
+            <button
+              className="btn btn-sm"
+              onClick={async () => {
+                await window.jarvis.tasks.promoteToProject(t.id);
+                onRefresh();
+              }}
+              title="Convertir esta tarea en Proyecto"
+            >
+              <FolderPlus size={13} />
+            </button>
+          )}
           <button className="btn btn-sm" onClick={() => startEdit(t)} title="Editar tarea">
             <Pencil size={13} />
           </button>

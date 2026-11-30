@@ -46,6 +46,10 @@ contextBridge.exposeInMainWorld('jarvis', {
     create: (input) => ipcRenderer.invoke('tasks:create', input),
     update: (id, updates) => ipcRenderer.invoke('tasks:update', { id, updates }),
     delete: (id) => ipcRenderer.invoke('tasks:delete', id),
+    promoteToProject: (id) => ipcRenderer.invoke('tasks:promote-to-project', id),
+  },
+  notifications: {
+    send: (title, body) => ipcRenderer.invoke('notifications:send', { title, body }),
   },
   projects: {
     list: () => ipcRenderer.invoke('projects:list'),

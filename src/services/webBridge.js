@@ -359,6 +359,41 @@ export function installWebBridgeIfNeeded() {
         saveData(data);
         return true;
       },
+      promoteToProject: async (taskId) => {
+        const task = data.tasks.find((t) => t.id === taskId);
+        if (!task) return null;
+        const proj = await window.jarvis.projects.create({
+          name: task.title,
+          description: task.description,
+          priority: task.priority || 'media',
+          status: task.status === 'completada' ? 'completado' : 'activo',
+          startDate: new Date().toISOString().slice(0, 10),
+          deadline: task.dueDate || '',
+          resources: task.assignee ? [task.assignee] : [],
+          milestones: [
+            {
+              id: uid('ms'),
+              title: `Ejecución: ${task.title}`,
+              done: task.status === 'completada',
+              dueDate: task.dueDate || '',
+              assignee: task.assignee || '',
+              attachments: Array.isArray(task.attachments) ? task.attachments : [],
+            },
+          ],
+        });
+        data.tasks = data.tasks.filter((t) => t.id !== taskId);
+        saveData(data);
+        return proj;
+      },
+    },
+    notifications: {
+      send: async (title, body) => {
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(title, { body });
+          return { ok: true };
+        }
+        return { ok: false };
+      },
     },
     projects: {
       list: async () =>

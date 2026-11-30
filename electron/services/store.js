@@ -65,7 +65,14 @@ const DEFAULT_DATA = {
 class Store {
   constructor(userDataPath) {
     this.dataPath = path.join(userDataPath, 'jarvis-data.json');
+    this._lastSaveAt = 0;
     this.data = this._load();
+  }
+
+  reloadFromDisk() {
+    if (Date.now() - this._lastSaveAt < 600) return false;
+    this.data = this._load();
+    return true;
   }
 
   _load() {
@@ -99,6 +106,7 @@ class Store {
         fs.mkdirSync(dir, { recursive: true });
       }
       const tempPath = `${this.dataPath}.tmp`;
+      this._lastSaveAt = Date.now();
       fs.writeFileSync(tempPath, JSON.stringify(dataToSave, null, 2), 'utf-8');
       fs.renameSync(tempPath, this.dataPath);
     } catch (err) {
@@ -141,6 +149,7 @@ class Store {
       status: ['pendiente', 'en_progreso', 'completada'].includes(input.status) ? input.status : 'pendiente',
       dueDate: input.dueDate || '',
       projectId: input.projectId || '',
+      assignee: String(input.assignee || '').trim(),
       attachments: Array.isArray(input.attachments) ? input.attachments : [],
       createdAt: new Date().toISOString(),
     };
@@ -164,11 +173,49 @@ class Store {
     return this.data.tasks.length < before;
   }
 
+  promoteTaskToProject(taskId) {
+    const task = this.data.tasks.find((t) => t.id === taskId);
+    if (!task) return null;
+    const today = new Date().toISOString().slice(0, 10);
+    const project = this.createProject({
+      name: task.title,
+      description: task.description,
+      priority: task.priority || 'media',
+      status: task.status === 'completada' ? 'completado' : 'activo',
+      startDate: today,
+      deadline: task.dueDate || '',
+      resources: task.assignee ? [task.assignee] : [],
+      milestones: [
+        {
+          id: `ms-${crypto.randomUUID().slice(0, 6)}`,
+          title: `Ejecución: ${task.title}`,
+          done: task.status === 'completada',
+          dueDate: task.dueDate || '',
+          assignee: task.assignee || '',
+          attachments: Array.isArray(task.attachments) ? task.attachments : [],
+        },
+      ],
+    });
+    this.data.tasks = this.data.tasks.filter((t) => t.id !== taskId);
+    this._save();
+    return project;
+  }
+
   // Projects
   getProjects() {
     return this.data.projects.map((p) => ({
       ...p,
       priority: ['alta', 'media', 'baja'].includes(p.priority) ? p.priority : 'media',
+      startDate: p.startDate || '',
+      resources: Array.isArray(p.resources) ? p.resources : [],
+      milestones: Array.isArray(p.milestones)
+        ? p.milestones.map((m) => ({
+            ...m,
+            dueDate: m.dueDate || '',
+            assignee: m.assignee || '',
+            attachments: Array.isArray(m.attachments) ? m.attachments : [],
+          }))
+        : [],
     }));
   }
 
@@ -184,9 +231,22 @@ class Store {
     const milestones = Array.isArray(input.milestones)
       ? input.milestones.map((m) =>
           typeof m === 'string'
-            ? { id: `ms-${crypto.randomUUID().slice(0, 6)}`, title: m, done: false }
-            : { id: m.id || `ms-${crypto.randomUUID().slice(0, 6)}`, title: m.title, done: !!m.done }
+            ? { id: `ms-${crypto.randomUUID().slice(0, 6)}`, title: m, done: false, dueDate: '', assignee: '', attachments: [] }
+            : {
+                id: m.id || `ms-${crypto.randomUUID().slice(0, 6)}`,
+                title: m.title,
+                done: !!m.done,
+                dueDate: m.dueDate || '',
+                assignee: m.assignee || '',
+                attachments: Array.isArray(m.attachments) ? m.attachments : [],
+              }
         )
+      : [];
+
+    const resources = Array.isArray(input.resources)
+      ? input.resources.map((r) => String(r).trim()).filter(Boolean)
+      : typeof input.resources === 'string'
+      ? input.resources.split(',').map((r) => r.trim()).filter(Boolean)
       : [];
 
     const project = {
@@ -196,8 +256,10 @@ class Store {
       priority: ['alta', 'media', 'baja'].includes(input.priority) ? input.priority : 'media',
       status: ['activo', 'pausado', 'completado'].includes(input.status) ? input.status : 'activo',
       progress: typeof input.progress === 'number' ? Math.min(100, Math.max(0, input.progress)) : 0,
+      startDate: input.startDate || new Date().toISOString().slice(0, 10),
       deadline: input.deadline || '',
-      color: input.color || '#00e5ff',
+      resources,
+      color: input.color || '#1f7a4c',
       milestones,
       createdAt: new Date().toISOString(),
     };

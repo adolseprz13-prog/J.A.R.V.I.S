@@ -33,7 +33,9 @@ export default function ProjectsPanel({ projects, tasks, onRefresh }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState('media');
+  const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [deadline, setDeadline] = useState('');
+  const [resourcesText, setResourcesText] = useState('');
   const [milestonesText, setMilestonesText] = useState('');
   const [newMilestoneByProj, setNewMilestoneByProj] = useState({});
 
@@ -48,7 +50,9 @@ export default function ProjectsPanel({ projects, tasks, onRefresh }) {
     name: '',
     description: '',
     priority: 'media',
+    startDate: '',
     deadline: '',
+    resourcesText: '',
     status: 'activo',
     progress: 0,
   });
@@ -78,11 +82,24 @@ export default function ProjectsPanel({ projects, tasks, onRefresh }) {
       .split('\n')
       .map((s) => s.trim())
       .filter(Boolean);
-    await window.jarvis.projects.create({ name, description, priority, deadline, milestones });
+    await window.jarvis.projects.create({
+      name,
+      description,
+      priority,
+      startDate,
+      deadline,
+      resources: resourcesText
+        .split(',')
+        .map((r) => r.trim())
+        .filter(Boolean),
+      milestones,
+    });
     setName('');
     setDescription('');
     setPriority('media');
+    setStartDate(new Date().toISOString().slice(0, 10));
     setDeadline('');
+    setResourcesText('');
     setMilestonesText('');
     setShowForm(false);
     onRefresh();
@@ -94,7 +111,9 @@ export default function ProjectsPanel({ projects, tasks, onRefresh }) {
       name: p.name || '',
       description: p.description || '',
       priority: p.priority || 'media',
+      startDate: p.startDate || '',
       deadline: p.deadline || '',
+      resourcesText: (p.resources || []).join(', '),
       status: p.status || 'activo',
       progress: Number(p.progress) || 0,
     });
@@ -107,7 +126,12 @@ export default function ProjectsPanel({ projects, tasks, onRefresh }) {
       name: editProjectForm.name.trim(),
       description: editProjectForm.description.trim(),
       priority: editProjectForm.priority,
+      startDate: editProjectForm.startDate,
       deadline: editProjectForm.deadline,
+      resources: editProjectForm.resourcesText
+        .split(',')
+        .map((r) => r.trim())
+        .filter(Boolean),
       status: editProjectForm.status,
     };
     if (!project.milestones || project.milestones.length === 0) {
@@ -271,12 +295,19 @@ export default function ProjectsPanel({ projects, tasks, onRefresh }) {
               <input
                 className="input"
                 type="date"
+                value={editProjectForm.startDate}
+                onChange={(e) => setEditProjectForm((f) => ({ ...f, startDate: e.target.value }))}
+                title="Fecha de inicio"
+              />
+              <input
+                className="input"
+                type="date"
                 value={editProjectForm.deadline}
                 onChange={(e) => setEditProjectForm((f) => ({ ...f, deadline: e.target.value }))}
+                title="Fecha meta"
               />
               <select
                 className="select"
-                style={{ gridColumn: '1 / -1' }}
                 value={editProjectForm.status}
                 onChange={(e) => setEditProjectForm((f) => ({ ...f, status: e.target.value }))}
               >
@@ -284,6 +315,13 @@ export default function ProjectsPanel({ projects, tasks, onRefresh }) {
                 <option value="pausado">Pausado</option>
                 <option value="completado">Completado</option>
               </select>
+              <input
+                className="input"
+                style={{ gridColumn: '1 / -1' }}
+                placeholder="Recursos / Responsables (separados por coma, ej. Adolfo, Lisbeth, TI)"
+                value={editProjectForm.resourcesText}
+                onChange={(e) => setEditProjectForm((f) => ({ ...f, resourcesText: e.target.value }))}
+              />
             </div>
             {!hasMilestones && (
               <div>
@@ -352,6 +390,15 @@ export default function ProjectsPanel({ projects, tasks, onRefresh }) {
 
             {p.description && (
               <p style={{ fontSize: 12.2, color: 'var(--text-muted)', lineHeight: 1.4 }}>{p.description}</p>
+            )}
+            {(p.resources || []).length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                {p.resources.map((r) => (
+                  <span key={r} className="tool-chip">
+                    👤 {r}
+                  </span>
+                ))}
+              </div>
             )}
           </div>
         )}
@@ -595,7 +642,7 @@ export default function ProjectsPanel({ projects, tasks, onRefresh }) {
 
       {showForm && (
         <form className="hud-card" style={{ marginBottom: 16, display: 'grid', gap: 10 }} onSubmit={handleCreate}>
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr', gap: 10 }}>
             <input
               className="input"
               placeholder="Nombre del proyecto..."
@@ -608,14 +655,23 @@ export default function ProjectsPanel({ projects, tasks, onRefresh }) {
               <option value="media">Prioridad Media</option>
               <option value="baja">Prioridad Baja</option>
             </select>
-            <input className="input" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+            <input className="input" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} title="Fecha inicio" />
+            <input className="input" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} title="Fecha meta" />
           </div>
-          <input
-            className="input"
-            placeholder="Descripción breve..."
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <input
+              className="input"
+              placeholder="Descripción breve..."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+            <input
+              className="input"
+              placeholder="Recursos / Responsables (ej. Adolfo, Lisbeth, TI)..."
+              value={resourcesText}
+              onChange={(e) => setResourcesText(e.target.value)}
+            />
+          </div>
           <textarea
             className="textarea"
             placeholder="Hitos iniciales (uno por línea, opcional)..."

@@ -11,6 +11,7 @@ const {
   shell,
   dialog,
   nativeImage,
+  Notification,
 } = require('electron');
 
 const { Store } = require('./services/store');
@@ -307,6 +308,26 @@ function registerIpc() {
   ipcMain.handle('tasks:create', (_, input) => store.createTask(input));
   ipcMain.handle('tasks:update', (_, { id, updates }) => store.updateTask(id, updates));
   ipcMain.handle('tasks:delete', (_, id) => store.deleteTask(id));
+  ipcMain.handle('tasks:promote-to-project', (_, id) => store.promoteTaskToProject(id));
+
+  // Native Desktop Notifications
+  ipcMain.handle('notifications:send', (_, { title, body }) => {
+    try {
+      if (Notification.isSupported()) {
+        const n = new Notification({
+          title: title || 'J.A.R.V.I.S.',
+          body: body || '',
+          icon: getIconPath() || undefined,
+        });
+        n.on('click', () => toggleHud(false));
+        n.show();
+        return { ok: true };
+      }
+    } catch (err) {
+      console.warn('[Notification] Error:', err.message);
+    }
+    return { ok: false };
+  });
 
   // Projects
   ipcMain.handle('projects:list', () => store.getProjects());
@@ -377,6 +398,46 @@ if (!gotLock) {
     createTray();
 
     globalShortcut.register('CommandOrControl+Shift+J', () => toggleHud(false));
+
+    // Watch jarvis-data.json so external updates (e.g. from Antigravity chat) refresh the UI live!
+    try {
+      let watchDebounce = null;
+      fs.watch(path.dirname(store.dataPath), (_, filename) => {
+        if (filename && filename !== path.basename(store.dataPath)) return;
+        clearTimeout(watchDebounce);
+        watchDebounce = setTimeout(() => {
+          if (store.reloadFromDisk() && hudWin && !hudWin.isDestroyed()) {
+            hudWin.webContents.send('jarvis:data-updated');
+          }
+        }, 250);
+      });
+    } catch (err) {
+      console.warn('[Main] File watcher error:', err.message);
+    }
+
+    // Proactive Windows alert on startup if urgent/due items exist
+    setTimeout(() => {
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        const soon = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+        const urgentTasks = store
+          .getTasks()
+          .filter((t) => t.status !== 'completada' && t.dueDate && t.dueDate <= soon);
+        const urgentProjects = store
+          .getProjects()
+          .filter((p) => p.status === 'activo' && p.deadline && p.deadline <= soon);
+        const total = urgentTasks.length + urgentProjects.length;
+        if (total > 0 && Notification.isSupported()) {
+          const n = new Notification({
+            title: 'J.A.R.V.I.S. — Alerta de Planificación',
+            body: `Tienes ${total} actividad(es) próximas o vencidas (${today}). Haz clic para revisar tu Planificador.`,
+            icon: getIconPath() || undefined,
+          });
+          n.on('click', () => toggleHud(false));
+          n.show();
+        }
+      } catch {}
+    }, 3500);
 
     // Show HUD on first launch so user sees the interface right away
     setTimeout(() => {
